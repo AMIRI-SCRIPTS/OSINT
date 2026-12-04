@@ -1,0 +1,27 @@
+# DETECTED
+
+An open source intelligence console you can self-host. Seven collection
+modules, no accounts, no API keys, no telemetry.
+
+![modules](https://img.shields.io/badge/modules-7-c6ff3d)
+
+## Modules
+
+| Module | What it does | Source |
+| --- | --- | --- |
+| Username sweep | 30-platform handle check in parallel | direct HTTP status heuristics |
+| Email intel | MX, disposable, Gravatar, GitHub guess | Cloudflare DoH, Gravatar, GitHub |
+| Phone parser | E.164 normalisation, region, line type | libphonenumber-js (offline) |
+| Domain recon | RDAP, DNS, SPF/DMARC, certificate transparency | rdap.org, DoH, crt.sh, Wayback |
+| IP intelligence | Geo, ASN, PTR, hosting/proxy flags | ip-api.com, DoH |
+| Crypto address | Chain detect, balance, tx count | blockchain.info, Blockscout |
+| Hash and encode | MD5, SHA-1, SHA-256, base64, hex, URL, ROT13 | browser only |
+
+## Run it
+
+```bash
+git clone https://github.com/<you>/detected.git
+cd detected
+npm install
+cp .env.example .env.local
+npm run dev
