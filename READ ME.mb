@@ -1,9 +1,9 @@
 # DETECTED
 
-An open source intelligence console you can self-host. Seven collection
-modules, no accounts, no API keys, no telemetry.
+An open source intelligence console you can self-host. Eight collection
+modules, no accounts, no API keys required, no telemetry.
 
-![modules](https://img.shields.io/badge/modules-7-c6ff3d)
+![modules](https://img.shields.io/badge/modules-8-c6ff3d)
 
 ## Modules
 
@@ -11,6 +11,7 @@ modules, no accounts, no API keys, no telemetry.
 | --- | --- | --- |
 | Username sweep | 30-platform handle check in parallel | direct HTTP status heuristics |
 | Email intel | MX, disposable, Gravatar, GitHub guess | Cloudflare DoH, Gravatar, GitHub |
+| Discord ID | Snowflake timestamp, account age, optional profile | discord.com |
 | Phone parser | E.164 normalisation, region, line type | libphonenumber-js (offline) |
 | Domain recon | RDAP, DNS, SPF/DMARC, certificate transparency | rdap.org, DoH, crt.sh, Wayback |
 | IP intelligence | Geo, ASN, PTR, hosting/proxy flags | ip-api.com, DoH |
@@ -20,8 +21,8 @@ modules, no accounts, no API keys, no telemetry.
 ## Run it
 
 ```bash
-git clone https://github.com/<you>/detected.git
-cd detected
+git clone https://github.com/AMIRI-SCRIPTS/OSINT.git
+cd OSINT
 npm install
 cp .env.example .env.local
 npm run dev
