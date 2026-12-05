@@ -13,6 +13,8 @@ interface Out {
   createdAt: string;
   ageDays: number;
   ageYears: number;
+  workerId: number;
+  processId: number;
   defaultAvatar: number;
   source: string;
   resolved: {
@@ -62,9 +64,7 @@ export default function Page() {
         {data && (
           <div className="grid gap-3 sm:grid-cols-2">
             <Card title="identity" tone={data.valid ? "ok" : "hit"}>
-              {pfp && (
-                <img src={pfp} alt="" className="mb-3 h-16 w-16 border hair" />
-              )}
+              {pfp && <img src={pfp} alt="" className="mb-3 h-16 w-16 border hair" />}
               <KV k="username" v={data.resolved?.username ?? "—"} />
               <KV k="display name" v={data.resolved?.globalName ?? "—"} />
               <KV k="bot" v={<Pill tone={data.resolved?.bot ? "hit" : "miss"}>{data.resolved?.bot ? "yes" : "no"}</Pill>} />
