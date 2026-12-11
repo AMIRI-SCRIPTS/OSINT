@@ -10,6 +10,10 @@ interface Props {
   className?: string;
 }
 
+const BRAND = 0xff2d55; // crimson — globe, lattice, field
+const CORE = 0x0a0a0c; // near-black — globe core
+const MARKER = 0xffb020; // amber — kept distinct from the red globe so a marker actually stands out
+
 export default function Scene({ mode = "hero", lat, lon, className }: Props) {
   const host = useRef<HTMLDivElement>(null);
 
@@ -31,24 +35,58 @@ export default function Scene({ mode = "hero", lat, lon, className }: Props) {
     const group = new THREE.Group();
     scene.add(group);
 
+    // Solid dark core so the wireframe lattice reads as a volume, not a cage.
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(1.985, 48, 48),
+      new THREE.MeshBasicMaterial({ color: CORE }),
+    );
+    group.add(core);
+
     const shell = new THREE.Mesh(
       new THREE.IcosahedronGeometry(2, 2),
       new THREE.MeshBasicMaterial({
-        color: 0xc6ff3d,
+        color: BRAND,
         wireframe: true,
         transparent: true,
-        opacity: mode === "hero" ? 0.14 : 0.24,
+        opacity: mode === "hero" ? 0.16 : 0.26,
       }),
     );
     group.add(shell);
 
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(1.985, 48, 48),
-      new THREE.MeshBasicMaterial({ color: 0x0b0f12 }),
+    // Fresnel-style atmosphere: a back-faced, additive shell that only lights up
+    // at glancing angles, giving a clean red halo without needing scene lights.
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(2.26, 48, 48),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          glowColor: { value: new THREE.Color(BRAND) },
+          uIntensity: { value: 1 },
+        },
+        vertexShader: `
+          varying vec3 vNormal;
+          void main() {
+            vNormal = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 glowColor;
+          uniform float uIntensity;
+          varying vec3 vNormal;
+          void main() {
+            float rim = pow(0.72 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0);
+            gl_FragColor = vec4(glowColor, clamp(rim, 0.0, 1.0) * 0.85 * uIntensity);
+          }
+        `,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+      }),
     );
-    group.add(core);
+    group.add(glow);
 
-    const count = 700;
+    const count = 620;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const r = 2.06 + Math.random() * 0.55;
@@ -62,13 +100,13 @@ export default function Scene({ mode = "hero", lat, lon, className }: Props) {
     cloudGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     const cloud = new THREE.Points(
       cloudGeo,
-      new THREE.PointsMaterial({ color: 0xc6ff3d, size: 0.018, transparent: true, opacity: 0.6 }),
+      new THREE.PointsMaterial({ color: BRAND, size: 0.017, transparent: true, opacity: 0.55 }),
     );
     group.add(cloud);
 
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(2.6, 0.004, 8, 128),
-      new THREE.MeshBasicMaterial({ color: 0xc6ff3d, transparent: true, opacity: 0.35 }),
+      new THREE.MeshBasicMaterial({ color: BRAND, transparent: true, opacity: 0.32 }),
     );
     ring.rotation.x = Math.PI / 2.4;
     group.add(ring);
@@ -86,13 +124,13 @@ export default function Scene({ mode = "hero", lat, lon, className }: Props) {
       marker = new THREE.Group();
       const dot = new THREE.Mesh(
         new THREE.SphereGeometry(0.055, 16, 16),
-        new THREE.MeshBasicMaterial({ color: 0xff4d4d }),
+        new THREE.MeshBasicMaterial({ color: MARKER }),
       );
       marker.add(dot);
       const halo = new THREE.Mesh(
         new THREE.RingGeometry(0.09, 0.13, 32),
         new THREE.MeshBasicMaterial({
-          color: 0xff4d4d,
+          color: MARKER,
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.7,
@@ -124,6 +162,7 @@ export default function Scene({ mode = "hero", lat, lon, className }: Props) {
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
+    const glowMat = glow.material as THREE.ShaderMaterial;
     const clock = new THREE.Clock();
     const loop = () => {
       const t = clock.getElapsedTime();
@@ -131,6 +170,8 @@ export default function Scene({ mode = "hero", lat, lon, className }: Props) {
       group.rotation.x = Math.sin(t * 0.22) * 0.14 + target.y;
       group.rotation.z = target.x * 0.3;
       ring.rotation.z = t * 0.4;
+      // Slow breathing on the atmosphere glow — a single, deliberate ambient motion.
+      glowMat.uniforms.uIntensity.value = 0.78 + Math.sin(t * 0.7) * 0.22;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(loop);
     };
