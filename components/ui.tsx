@@ -33,12 +33,12 @@ export function Field({
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="flex-1 border hair bg-ink-900 px-4 py-3 font-mono text-[13px] text-neutral-100 placeholder:text-neutral-600 focus:border-lime focus:outline-none"
+        className="flex-1 border hair bg-ink-900 px-4 py-3 font-mono text-[13px] text-neutral-100 placeholder:text-neutral-600 transition-shadow focus:border-crimson focus:shadow-[0_0_0_3px_rgba(255,45,85,0.15)] focus:outline-none"
       />
       <button
         type="submit"
         disabled={busy || !value.trim()}
-        className="bg-lime px-6 py-3 font-mono text-[12px] font-medium text-ink-950 transition-opacity hover:bg-lime/85 disabled:opacity-40"
+        className="bg-crimson px-6 py-3 font-mono text-[12px] font-medium text-white transition-all hover:bg-crimson/85 hover:shadow-[0_0_24px_rgba(255,45,85,0.45)] disabled:opacity-40 disabled:shadow-none"
       >
         {busy ? "running…" : "run"}
       </button>
