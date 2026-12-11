@@ -1,121 +1,196 @@
 "use client";
 
-import clsx from "clsx";
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
 
-export function Field({
-  value,
-  onChange,
-  onRun,
-  placeholder,
-  busy,
-  label,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onRun: () => void;
-  placeholder: string;
-  busy: boolean;
-  label: string;
-}) {
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        onRun();
-      }}
-      className="flex flex-col gap-2 sm:flex-row"
-    >
-      <label className="sr-only" htmlFor="q">{label}</label>
-      <input
-        id="q"
-        value={value}
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="flex-1 border hair bg-ink-900 px-4 py-3 font-mono text-[13px] text-neutral-100 placeholder:text-neutral-600 transition-shadow focus:border-crimson focus:shadow-[0_0_0_3px_rgba(255,45,85,0.15)] focus:outline-none"
-      />
-      <button
-        type="submit"
-        disabled={busy || !value.trim()}
-        className="bg-crimson px-6 py-3 font-mono text-[12px] font-medium text-white transition-all hover:bg-crimson/85 hover:shadow-[0_0_24px_rgba(255,45,85,0.45)] disabled:opacity-40 disabled:shadow-none"
-      >
-        {busy ? "running…" : "run"}
-      </button>
-    </form>
-  );
+interface Props {
+  mode?: "hero" | "marker";
+  lat?: number;
+  lon?: number;
+  className?: string;
 }
 
-export function Card({
-  title,
-  children,
-  tone = "default",
-  right,
-}: {
-  title?: string;
-  children: React.ReactNode;
-  tone?: "default" | "hit" | "warn" | "ok";
-  right?: React.ReactNode;
-}) {
-  return (
-    <div
-      className={clsx(
-        "border bg-ink-900/60 p-4",
-        tone === "default" && "hair",
-        tone === "hit" && "border-alert/40",
-        tone === "warn" && "border-warn/40",
-        tone === "ok" && "border-ok/40",
-      )}
-    >
-      {(title || right) && (
-        <div className="mb-3 flex items-center justify-between gap-3">
-          {title && (
-            <h3 className="font-mono text-[10px] uppercase tracking-[0.2em] text-neutral-500">
-              {title}
-            </h3>
-          )}
-          {right}
-        </div>
-      )}
-      {children}
-    </div>
-  );
-}
+const BRAND = 0xff2d55; // crimson — globe, lattice, field
+const CORE = 0x0a0a0c; // near-black — globe core
+const MARKER = 0xffb020; // amber — kept distinct from the red globe so a marker actually stands out
 
-export function KV({ k, v }: { k: string; v: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b hair py-1.5 last:border-0">
-      <span className="font-mono text-[11px] text-neutral-500">{k}</span>
-      <span className="text-right font-mono text-[12px] text-neutral-200">{v}</span>
-    </div>
-  );
-}
+export default function Scene({ mode = "hero", lat, lon, className }: Props) {
+  const host = useRef<HTMLDivElement>(null);
 
-export function Pill({ tone, children }: { tone: "hit" | "miss" | "unknown"; children: React.ReactNode }) {
-  return (
-    <span
-      className={clsx(
-        "border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em]",
-        tone === "hit" && "border-alert/50 text-alert",
-        tone === "miss" && "border-line text-neutral-600",
-        tone === "unknown" && "border-warn/50 text-warn",
-      )}
-    >
-      {children}
-    </span>
-  );
-}
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
 
-export function Note({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mt-3 font-mono text-[11px] leading-relaxed text-neutral-600">{children}</p>
-  );
-}
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    camera.position.z = mode === "hero" ? 7.4 : 6.2;
 
-export function Empty() {
-  return (
-    <div className="border border-dashed hair px-4 py-12 text-center font-mono text-[11px] text-neutral-600">
-      awaiting input
-    </div>
-  );
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    el.appendChild(renderer.domElement);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.display = "block";
+
+    const group = new THREE.Group();
+    scene.add(group);
+
+    // Solid dark core so the wireframe lattice reads as a volume, not a cage.
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(1.985, 48, 48),
+      new THREE.MeshBasicMaterial({ color: CORE }),
+    );
+    group.add(core);
+
+    const shell = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(2, 2),
+      new THREE.MeshBasicMaterial({
+        color: BRAND,
+        wireframe: true,
+        transparent: true,
+        opacity: mode === "hero" ? 0.16 : 0.26,
+      }),
+    );
+    group.add(shell);
+
+    // Fresnel-style atmosphere: a back-faced, additive shell that only lights up
+    // at glancing angles, giving a clean red halo without needing scene lights.
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(2.26, 48, 48),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          glowColor: { value: new THREE.Color(BRAND) },
+          uIntensity: { value: 1 },
+        },
+        vertexShader: `
+          varying vec3 vNormal;
+          void main() {
+            vNormal = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 glowColor;
+          uniform float uIntensity;
+          varying vec3 vNormal;
+          void main() {
+            float rim = pow(0.72 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0);
+            gl_FragColor = vec4(glowColor, clamp(rim, 0.0, 1.0) * 0.85 * uIntensity);
+          }
+        `,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    group.add(glow);
+
+    const count = 620;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const r = 2.06 + Math.random() * 0.55;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i * 3 + 2] = r * Math.cos(phi);
+    }
+    const cloudGeo = new THREE.BufferGeometry();
+    cloudGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const cloud = new THREE.Points(
+      cloudGeo,
+      new THREE.PointsMaterial({ color: BRAND, size: 0.017, transparent: true, opacity: 0.55 }),
+    );
+    group.add(cloud);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.6, 0.004, 8, 128),
+      new THREE.MeshBasicMaterial({ color: BRAND, transparent: true, opacity: 0.32 }),
+    );
+    ring.rotation.x = Math.PI / 2.4;
+    group.add(ring);
+
+    let marker: THREE.Object3D | null = null;
+    if (mode === "marker" && typeof lat === "number" && typeof lon === "number") {
+      const phi = (90 - lat) * (Math.PI / 180);
+      const theta = (lon + 180) * (Math.PI / 180);
+      const r = 2.04;
+      const p = new THREE.Vector3(
+        -r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi),
+        r * Math.sin(phi) * Math.sin(theta),
+      );
+      marker = new THREE.Group();
+      const dot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 16, 16),
+        new THREE.MeshBasicMaterial({ color: MARKER }),
+      );
+      marker.add(dot);
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.09, 0.13, 32),
+        new THREE.MeshBasicMaterial({
+          color: MARKER,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.7,
+        }),
+      );
+      marker.add(halo);
+      marker.position.copy(p);
+      marker.lookAt(p.clone().multiplyScalar(2));
+      group.add(marker);
+    }
+
+    let raf = 0;
+    const target = { x: 0, y: 0 };
+    const onMove = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      target.x = ((e.clientX - r.left) / r.width - 0.5) * 0.5;
+      target.y = ((e.clientY - r.top) / r.height - 0.5) * 0.5;
+    };
+    window.addEventListener("pointermove", onMove);
+
+    const resize = () => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      renderer.setSize(r.width, r.height, false);
+      camera.aspect = r.width / r.height;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+
+    const glowMat = glow.material as THREE.ShaderMaterial;
+    const clock = new THREE.Clock();
+    const loop = () => {
+      const t = clock.getElapsedTime();
+      group.rotation.y = t * 0.16;
+      group.rotation.x = Math.sin(t * 0.22) * 0.14 + target.y;
+      group.rotation.z = target.x * 0.3;
+      ring.rotation.z = t * 0.4;
+      // Slow breathing on the atmosphere glow — a single, deliberate ambient motion.
+      glowMat.uniforms.uIntensity.value = 0.78 + Math.sin(t * 0.7) * 0.22;
+      renderer.render(scene, camera);
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("pointermove", onMove);
+      renderer.dispose();
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose?.();
+        const mat = m.material as THREE.Material | undefined;
+        mat?.dispose?.();
+      });
+      el.removeChild(renderer.domElement);
+    };
+  }, [mode, lat, lon]);
+
+  return <div ref={host} className={className ?? "h-full w-full"} aria-hidden />;
 }
